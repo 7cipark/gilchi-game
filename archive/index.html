@@ -7,10 +7,12 @@
 .card{display:block;background:#fff;border:3px solid var(--main);border-radius:18px;padding:18px 20px;margin:14px 0;text-decoration:none;color:inherit}
 .t{font-weight:700;font-size:1.05em}.d{font-size:.7em;color:#555}.small{font-size:.6em;color:#666;text-align:center}
 .back{display:block;text-align:center;font-weight:700;color:var(--main);margin:16px 0;font-size:.8em}
+.card{display:flex;align-items:center;gap:16px}.card .th{width:120px;height:120px;border-radius:14px;flex:none;object-fit:cover;border:2px solid #e8d7b8}.card .tx{flex:1;min-width:0}
 </style></head><body><div class="wrap">
 <h1>지난 게임 모음</h1>
 <p class="d">게임방에서 내려간 게임도 여기서 계속 즐길 수 있어요. 모두 무료예요.</p>
 <!-- 게임방에서 내린 게임은 아래에 카드로 추가한다(최근 내린 것이 위로) -->
+<a class="card" href="../snake/index.html"><img class="th" src="../snake/thumb.jpg" alt=""><div class="tx"><div class="t">뱀 먹이 먹기</div><div class="d">먹이를 먹여 뱀을 길게 키워 보세요</div></div></a>
 <a class="card" href="../proverb/index.html"><div class="t">속담 퀴즈</div><div class="d">앞부분을 보고 뒷부분을 골라 보세요</div></a>
 <a class="back" href="../">◀ 게임방으로 돌아가기</a>
 <p class="small">새로운 게임이 자주 올라와요.</p>
