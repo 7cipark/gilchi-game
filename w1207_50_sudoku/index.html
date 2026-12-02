@@ -1,0 +1,302 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>미니 스도쿠(6×6)</title>
+<link rel="stylesheet" href="../common.css">
+<script src="../common.js"></script>
+<style>
+.rules { text-align:left; padding-inline-start:1.5em; font-size:.8em }
+.audience, .back, .status, .counts { font-size:.75em }
+.audience { margin:4px 0; color:var(--main); font-weight:700 }
+button { font-family:inherit }
+.tools button, .back a { min-height:44px }
+.back a { display:inline-flex; align-items:center }
+.game { padding:10px 6px 14px }
+.board, .keypad { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); max-width:420px; margin-inline:auto }
+.board { border:3px solid #513414 }
+.cell {
+  appearance:none; min-width:0; min-height:44px; aspect-ratio:1;
+  padding:0; border:0; border-right:1px solid #777; border-bottom:1px solid #777;
+  border-radius:0; color:#17498a; background:#fff; font-size:clamp(22px,1em,34px); cursor:pointer;
+}
+.cell:nth-child(3n):not(:nth-child(6n)) { border-right:3px solid #513414 }
+.cell:nth-child(6n) { border-right:0 }
+.cell:nth-child(n+7):nth-child(-n+12),
+.cell:nth-child(n+19):nth-child(-n+24) { border-bottom:3px solid #513414 }
+.cell:nth-child(n+31) { border-bottom:0 }
+.cell.given { background:#f2eadb; color:#202020; font-weight:700 }
+.cell.hinted { background:#e4f3e8; color:#18572d }
+.cell.wrong { background:#fde5e0; color:#971e17; text-decoration:underline double }
+.cell[aria-pressed="true"] { box-shadow:inset 0 0 0 3px #2258a4 }
+.keypad { gap:4px; margin-top:12px }
+.keypad button, .actions button {
+  min-height:48px; padding:4px 0; border:2px solid var(--main); border-radius:10px;
+  background:white; color:var(--ink); font-size:.9em; font-weight:700; cursor:pointer;
+}
+.keypad button:disabled, .actions button:disabled { opacity:.55; cursor:default }
+.actions { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:8px }
+.status { min-height:3em; margin:8px 0 }
+:focus-visible { outline:3px solid #2258a4; outline-offset:2px }
+.cell:focus-visible { outline-offset:-6px }
+@media (max-width:360px) { .wrap { padding-inline:8px } }
+</style>
+</head>
+<body>
+<div class="wrap">
+<script>document.write(tools("미니 스도쿠(6×6)"));</script>
+<p class="audience">50대 두뇌</p>
+<main>
+<section id="start" class="card">
+  <ol class="rules">
+    <li>빈칸을 누르고 숫자 1~6을 골라요.</li>
+    <li>가로줄, 세로줄, 굵은 2행×3열 칸 묶음에 1~6을 한 번씩 넣어요.</li>
+    <li>시간 제한 없이 풀고, 막히면 힌트를 눌러요.</li>
+  </ol>
+  <p>틀려도 괜찮아요. 빨갛게 표시된 숫자는 고칠 수 있어요.</p>
+  <p class="counts" id="counts"></p>
+  <button type="button" class="primary" id="easy">쉬움 시작</button>
+  <button type="button" class="primary" id="normal">보통 시작</button>
+</section>
+<section id="play" class="card game hidden" aria-labelledby="level">
+  <h2 id="level" tabindex="-1"></h2>
+  <div id="board" class="board" role="group" aria-label="6행 6열 스도쿠 판"></div>
+  <div id="status" class="status" role="status"></div>
+  <div id="keypad" class="keypad" role="group" aria-label="입력할 숫자"></div>
+  <div class="actions">
+    <button type="button" id="erase">지우기</button>
+    <button type="button" id="hint">힌트</button>
+  </div>
+  <button type="button" id="menu" class="primary">난이도 선택</button>
+</section>
+</main>
+<p class="back"><a href="../">게임방으로 돌아가기</a></p>
+</div>
+<script>
+initTools();
+
+const digits = [1, 2, 3, 4, 5, 6];
+const full = 63;
+const groups = Array.from({length:36}, (_, i) => {
+  const row = Math.floor(i / 6);
+  const col = i % 6;
+  return [row, 6 + col, 12 + Math.floor(row / 2) * 2 + Math.floor(col / 3)];
+});
+
+function bit(n) {
+  return n ? 1 << (n - 1) : 0;
+}
+
+// 두 번째 해를 찾으면 멈추고, 탐색에 사용한 칸은 모두 복원한다.
+function countSolutions(board) {
+  const used = Array(18).fill(0);
+  for (let i = 0; i < 36; i++) {
+    const b = bit(board[i]);
+    if (b && groups[i].some(g => used[g] & b)) return 0;
+    for (const g of groups[i]) used[g] |= b;
+  }
+
+  function search() {
+    let cell = -1;
+    let choices = [];
+    let min = 7;
+    for (let i = 0; i < 36; i++) {
+      if (board[i]) continue;
+      const [r, c, k] = groups[i];
+      const mask = full & ~(used[r] | used[c] | used[k]);
+      const options = digits.filter(n => mask & bit(n));
+      if (!options.length) return 0;
+      if (options.length < min) {
+        cell = i;
+        choices = options;
+        min = options.length;
+      }
+    }
+    if (cell === -1) return 1;
+
+    let total = 0;
+    for (const n of choices) {
+      const b = bit(n);
+      board[cell] = n;
+      for (const g of groups[cell]) used[g] |= b;
+      total += search();
+      for (const g of groups[cell]) used[g] ^= b;
+      board[cell] = 0;
+      if (total >= 2) return 2;
+    }
+    return total;
+  }
+
+  return search();
+}
+
+function generate(target) {
+  const symbols = shuffle(digits);
+  const rows = shuffle([0, 2, 4]).flatMap(r => shuffle([r, r + 1]));
+  const cols = shuffle([0, 3]).flatMap(c => shuffle([c, c + 1, c + 2]));
+  const answer = rows.flatMap(r => cols.map(c => symbols[(3 * (r % 2) + Math.floor(r / 2) + c) % 6]));
+  const puzzle = answer.slice();
+  let clues = 36;
+  for (const i of shuffle([...puzzle.keys()])) {
+    puzzle[i] = 0;
+    if (countSolutions(puzzle) === 1) {
+      clues--;
+      if (clues === target) break;
+    } else puzzle[i] = answer[i];
+  }
+  return {puzzle, answer, clues};
+}
+
+const levels = {
+  easy: {label:"쉬움", target:20, key:"w1207_sudoku_easy_done"},
+  normal: {label:"보통", target:12, key:"w1207_sudoku_normal_done"}
+};
+for (const level of Object.values(levels)) {
+  level.count = Number(load(level.key, "0")) || 0;
+}
+let current, level;
+let entries = [];
+let selected = -1;
+let finished = false;
+const hinted = new Set();
+const cells = [];
+const keys = [];
+
+function showCounts() {
+  $("counts").textContent = `완료 횟수 · 쉬움 ${levels.easy.count}회 · 보통 ${levels.normal.count}회`;
+}
+
+for (const number of digits) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.textContent = number;
+  button.onclick = () => enter(number);
+  $("keypad").append(button);
+  keys.push(button);
+}
+
+for (let i = 0; i < 36; i++) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "cell";
+  button.onclick = () => {
+    if (finished) return;
+    selected = i;
+    updateBoard();
+    $("status").textContent = current.puzzle[i] || hinted.has(i)
+      ? "이 칸의 숫자는 고정되어 있어요."
+      : `${position(i)}을 선택했어요. 숫자를 골라요.`;
+    sfx("click");
+  };
+  $("board").append(button);
+  cells.push(button);
+}
+
+function position(i) {
+  return `${Math.floor(i / 6) + 1}행 ${i % 6 + 1}열`;
+}
+
+function editable(i) {
+  return i >= 0 && !current.puzzle[i] && !hinted.has(i);
+}
+
+function updateBoard() {
+  for (let i = 0; i < 36; i++) {
+    const cell = cells[i];
+    const value = entries[i];
+    const wrong = Boolean(value && value !== current.answer[i]);
+    const given = Boolean(current.puzzle[i]);
+    const fromHint = hinted.has(i);
+    cell.textContent = value || "";
+    cell.classList.toggle("given", given);
+    cell.classList.toggle("hinted", fromHint);
+    cell.classList.toggle("wrong", wrong);
+    cell.setAttribute("aria-pressed", String(i === selected));
+    cell.setAttribute("aria-disabled", String(finished));
+    const detail = given ? ", 처음 주어진 숫자" : fromHint ? ", 힌트" : wrong ? ", 틀린 숫자" : "";
+    cell.setAttribute("aria-label", `${position(i)}, ${value || "빈칸"}${detail}`);
+  }
+  const canEdit = !finished && editable(selected);
+  for (const key of keys) key.disabled = !canEdit;
+  $("erase").disabled = !canEdit || !entries[selected];
+  $("hint").disabled = finished;
+}
+
+function begin(name) {
+  level = levels[name];
+  current = generate(level.target);
+  for (let attempt = 1; attempt < 8 && current.clues > level.target; attempt++) {
+    const candidate = generate(level.target);
+    if (candidate.clues < current.clues) current = candidate;
+  }
+  entries = current.puzzle.slice();
+  hinted.clear();
+  selected = -1;
+  finished = false;
+  $("level").textContent = level.label;
+  $("status").textContent = "숫자를 넣을 칸을 눌러요.";
+  $("start").classList.add("hidden");
+  $("play").classList.remove("hidden");
+  $("menu").textContent = "난이도 선택";
+  updateBoard();
+  $("level").focus();
+  sfx("start");
+}
+
+function checkCompletion() {
+  if (!entries.every((value, i) => value === current.answer[i])) {
+    updateBoard();
+    return false;
+  }
+  finished = true;
+  level.count++;
+  save(level.key, level.count);
+  showCounts();
+  $("menu").textContent = "다른 문제 풀기";
+  $("status").textContent = `완성했어요! ${level.label} 완료 ${level.count}회.`;
+  updateBoard();
+  $("menu").focus();
+  sfx("win");
+  return true;
+}
+
+function enter(number) {
+  if (finished || !editable(selected)) return;
+  entries[selected] = number;
+  if (checkCompletion()) return;
+  const wrong = number && number !== current.answer[selected];
+  $("status").textContent = wrong
+    ? `${position(selected)}의 숫자를 다시 살펴봐요.`
+    : number ? `${position(selected)}에 ${number}을(를) 넣었어요.` : `${position(selected)}의 숫자를 지웠어요.`;
+  if (!number) cells[selected].focus();
+  sfx(wrong ? "bad" : "click");
+}
+
+$("hint").onclick = () => {
+  if (finished) return;
+  if (!editable(selected) || entries[selected] === current.answer[selected]) {
+    selected = entries.findIndex((value, i) => value !== current.answer[i]);
+  }
+  if (selected < 0) return;
+  entries[selected] = current.answer[selected];
+  hinted.add(selected);
+  if (checkCompletion()) return;
+  $("status").textContent = `힌트로 ${position(selected)}을 ${entries[selected]}(으)로 채웠어요.`;
+  sfx("ok");
+};
+
+$("erase").onclick = () => enter(0);
+$("easy").onclick = () => begin("easy");
+$("normal").onclick = () => begin("normal");
+$("menu").onclick = () => {
+  $("play").classList.add("hidden");
+  $("start").classList.remove("hidden");
+  $(level === levels.easy ? "easy" : "normal").focus();
+  sfx("click");
+};
+showCounts();
+</script>
+<script data-goatcounter="https://gilchi-game.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>
+</body>
+</html>

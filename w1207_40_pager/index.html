@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>삐삐 숫자 암호 맞히기</title>
+<link rel="stylesheet" href="../common.css">
+<script src="../common.js"></script>
+<style>
+.rules { text-align:left; padding-inline-start:1.5em; font-size:.8em }
+.audience, .back { font-size:.75em }
+.audience { margin:4px 0; color:var(--main); font-weight:700 }
+button { font-family:inherit }
+.tools button, .back a { min-height:44px }
+.back a { display:inline-flex; align-items:center }
+.code {
+  margin:.4em 0; padding:.25em; border-radius:12px;
+  background:#ecf2df; color:#20371f; font:700 1.35em/1.4 monospace;
+  overflow-wrap:anywhere;
+}
+.opt { font-size:.9em; padding:12px; overflow-wrap:anywhere }
+.progress { font-size:.75em }
+.msg:not(.hidden) { display:block }
+:focus-visible { outline:3px solid #2258a4; outline-offset:2px }
+</style>
+</head>
+<body>
+<div class="wrap">
+<script>document.write(tools("삐삐 숫자 암호 맞히기"));</script>
+<p class="audience">40대 추억</p>
+<main>
+<section id="start" class="card">
+  <ol class="rules">
+    <li>삐삐 화면에 뜬 숫자 암호를 읽어요.</li>
+    <li>보기 세 개 중 뜻을 하나 골라요.</li>
+    <li>시간 제한 없이 10문제를 풀어요.</li>
+  </ol>
+  <p>틀려도 괜찮아요. 뜻을 함께 살펴봐요.</p>
+  <p class="progress">최고 점수 <span id="best">–</span></p>
+  <button type="button" class="primary" id="go">시작하기</button>
+</section>
+<section id="play" class="card hidden" aria-labelledby="question">
+  <p class="progress">문제 <span id="number"></span> · 정답 <span id="score">0</span>개</p>
+  <h2 id="question" class="code" tabindex="-1"></h2>
+  <div id="options"></div>
+  <div id="feedback" role="status"></div>
+  <button type="button" id="next" class="primary hidden">다음 문제</button>
+</section>
+<section id="end" class="card hidden">
+  <h2 class="big" id="result" tabindex="-1"></h2>
+  <button type="button" class="primary" id="again">다시 하기</button>
+</section>
+</main>
+<p class="back"><a href="../">게임방으로 돌아가기</a></p>
+</div>
+<script>
+initTools();
+
+const questions = [
+  ["8282", "빨리빨리", "82를 두 번 읽으면 ‘빨리빨리’와 비슷하게 들려요."],
+  ["8255", "빨리 와요", "82를 ‘빨리’, 55를 ‘오오’처럼 읽어요."],
+  ["2255", "이리 와요", "앞의 22를 ‘이리’처럼, 뒤의 55를 ‘오오’처럼 읽어요."],
+  ["505", "도와주세요", "숫자의 모양을 알파벳 SOS에 빗댔어요."],
+  ["486", "사랑해", "‘사’, ‘랑’, ‘해’의 획수를 차례로 세어 만든 암호예요."],
+  ["1010235", "열렬히 사모해요", "10 두 개를 ‘열열’, 35를 ‘삼오’로 읽어 뜻을 짐작할 수 있어요."],
+  ["0242", "연인 사이", "끝의 42를 ‘사이’로 읽는 말장난이에요."],
+  ["1004", "천사", "1004를 ‘천사’라고 읽을 수 있어요."],
+  ["0404", "영원히 사랑해", "두 번 이어지는 ‘영사’를 ‘영원히 사랑해’로 풀어요."],
+  ["7942", "친구 사이", "79는 ‘친구’처럼, 42는 ‘사이’처럼 들려요."],
+  ["0909", "약속이 취소됐어요", "약속이 어긋났다는 뜻의 ‘펑크’를 떠올리게 하는 암호예요."],
+  ["2626", "지금 출발해요", "26을 두 번 읽어 비행기가 뜨는 ‘이륙’을 떠올렸어요."],
+  ["7676", "도착했어요", "76을 두 번 읽어 비행기가 내리는 ‘착륙’을 떠올렸어요."],
+  ["9090", "가자, 가자", "숫자 모양을 영어 ‘GO GO’에 빗댔어요."],
+  ["1472", "일이 잘 풀려요", "숫자를 차례로 읽으면 ‘일사천리’와 비슷하게 들려요."],
+  ["100", "돌아와요", "100을 읽은 ‘백’이 영어 ‘back’처럼 들려요."],
+  ["1414", "같이 밥 먹어요", "‘식사, 식사’를 떠올려 밥을 함께 먹자고 전했어요."],
+  ["1200", "지금 바빠요", "‘일이 빵빵’이라는 말장난으로 일이 많다는 뜻을 전했어요."],
+  ["5091", "오늘 밤 전화해 주세요", "그날 저녁에 통화하자는 부탁을 숫자로 전했어요."],
+  ["0179", "영원한 친구", "끝의 79를 ‘친구’처럼 읽어 오래가는 우정을 표현했어요."]
+];
+
+const bestKey = "w1207_pager_best";
+let best = Number(load(bestKey, "0")) || 0;
+let round = [], index = 0, score = 0, answered = false;
+$("best").textContent = best || "–";
+
+function begin() {
+  round = shuffle(questions).slice(0, 10);
+  index = 0;
+  score = 0;
+  $("score").textContent = score;
+  $("start").classList.add("hidden");
+  $("end").classList.add("hidden");
+  $("play").classList.remove("hidden");
+  sfx("start");
+  showQuestion();
+}
+
+function showQuestion() {
+  answered = false;
+  const item = round[index];
+  $("number").textContent = `${index + 1} / ${round.length}`;
+  $("question").textContent = item[0];
+  $("question").setAttribute("aria-label", `삐삐 암호 ${[...item[0]].join(" ")}의 뜻은 무엇일까요?`);
+  $("feedback").replaceChildren();
+  $("next").classList.add("hidden");
+  $("options").replaceChildren();
+
+  const distractors = shuffle(questions.filter(other => other !== item)).slice(0, 2);
+  let correctButton;
+  for (const option of shuffle([item, ...distractors])) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "opt";
+    button.textContent = option[1];
+    if (option === item) correctButton = button;
+    button.onclick = () => choose(button, correctButton, item);
+    $("options").append(button);
+  }
+  $("question").focus();
+}
+
+function choose(button, correctButton, item) {
+  if (answered) return;
+  answered = true;
+  for (const option of $("options").children) option.setAttribute("aria-disabled", "true");
+  const correct = button === correctButton;
+  correctButton.classList.add("ok");
+  if (correct) {
+    score++;
+    $("score").textContent = score;
+  } else button.classList.add("bad");
+
+  const message = document.createElement("p");
+  message.className = "msg";
+  message.textContent = `${correct ? "정답이에요!" : "괜찮아요."} ‘${item[1]}’ ${item[2]}`;
+  $("feedback").append(message);
+  $("next").textContent = index + 1 === round.length ? "결과 보기" : "다음 문제";
+  $("next").classList.remove("hidden");
+  sfx(correct ? "ok" : "bad");
+}
+
+$("next").onclick = () => {
+  index++;
+  if (index < round.length) {
+    sfx("click");
+    showQuestion();
+    return;
+  }
+  if (score > best) {
+    best = score;
+    save(bestKey, best);
+    $("best").textContent = best;
+  }
+  $("play").classList.add("hidden");
+  $("end").classList.remove("hidden");
+  $("result").textContent = `${round.length}문제 중 ${score}개 맞혔어요.`;
+  $("result").focus();
+  sfx(score === round.length ? "win" : "fin");
+};
+$("go").onclick = begin;
+$("again").onclick = begin;
+</script>
+<script data-goatcounter="https://gilchi-game.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>
+</body>
+</html>
