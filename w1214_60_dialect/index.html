@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>사투리 뜻 맞히기</title>
+<link rel="stylesheet" href="../common.css">
+<script src="../common.js"></script>
+<style>
+.rules { text-align:left; padding-inline-start:1.5em; font-size:.8em }
+.audience, .back { font-size:.75em }
+.audience { margin:4px 0; color:var(--main); font-weight:700 }
+button { font-family:inherit }
+.tools button, .back a { min-height:44px }
+.back a { display:inline-flex; align-items:center }
+.clue { margin:.4em 0; padding:.4em; border-radius:12px; background:#ecf2df; color:#20371f; font-size:1.6em; font-weight:700; text-align:center; overflow-wrap:anywhere }
+.opt { font-size:.9em; padding:12px; overflow-wrap:anywhere }
+.progress { font-size:.75em }
+.msg:not(.hidden) { display:block }
+:focus-visible { outline:3px solid #2258a4; outline-offset:2px }
+</style>
+</head>
+<body>
+<div class="wrap">
+<script>document.write(tools("사투리 뜻 맞히기"));</script>
+<p class="audience">60대 추억</p>
+<main>
+<section id="start" class="card">
+  <ol class="rules"><li>화면에 나온 사투리를 읽어요.</li><li>보기 세 개 중 뜻을 하나 골라요.</li><li>시간 제한 없이 10문제를 풀어요.</li></ol>
+  <p>틀려도 괜찮아요. 우리 말의 재미를 함께 살펴봐요.</p>
+  <p class="progress">최고 점수 <span id="best">–</span></p>
+  <button type="button" class="primary" id="go">시작하기</button>
+</section>
+<section id="play" class="card hidden" aria-labelledby="question">
+  <p class="progress">문제 <span id="number"></span> · 정답 <span id="score">0</span>개</p>
+  <h2 id="question" class="clue" tabindex="-1"></h2>
+  <div id="options"></div>
+  <div id="feedback" role="status"></div>
+  <button type="button" id="next" class="primary hidden">다음 문제</button>
+</section>
+<section id="end" class="card hidden">
+  <h2 class="big" id="result" tabindex="-1"></h2>
+  <button type="button" class="primary" id="again">다시 하기</button>
+</section>
+</main>
+<p class="back"><a href="../">게임방으로 돌아가기</a></p>
+</div>
+<script>
+initTools();
+
+const questions = [
+ [
+  "정구지",
+  "부추",
+  "경상도 지방에서 부추를 이렇게 불러요."
+ ],
+ [
+  "포도시",
+  "겨우",
+  "전라도 지방에서 ‘겨우, 간신히’라는 뜻으로 써요."
+ ],
+ [
+  "워매",
+  "어머나",
+  "전라도 지방에서 놀랄 때 쓰는 말이에요."
+ ],
+ [
+  "마카",
+  "모두",
+  "강원도와 경상도 일부 지방에서 ‘모두, 전부’라는 뜻으로 써요."
+ ],
+ [
+  "허벌나게",
+  "아주 많이",
+  "전라도 지방에서 ‘매우 많이’라는 뜻으로 써요."
+ ],
+ [
+  "싸목싸목",
+  "천천히",
+  "전라도 지방에서 ‘천천히, 느긋하게’라는 뜻으로 써요."
+ ],
+ [
+  "앵간하다",
+  "어지간하다",
+  "경상도 지방에서 ‘어지간하다’라는 뜻으로 써요."
+ ],
+ [
+  "정짓간",
+  "부엌",
+  "경상도 지방에서 부엌을 이렇게 불렀어요."
+ ],
+ [
+  "혼저옵서예",
+  "어서 오세요",
+  "제주 말로 손님을 반길 때 쓰는 인사예요."
+ ],
+ [
+  "괸당",
+  "친척",
+  "제주 말로 친가와 외가의 친척을 두루 가리켜요."
+ ],
+ [
+  "하모",
+  "그렇고말고",
+  "경상도 지방에서 ‘그렇지, 물론이지’라고 맞장구칠 때 써요."
+ ],
+ [
+  "머시마",
+  "사내아이",
+  "경상도 지방에서 사내아이를 이렇게 불러요."
+ ],
+ [
+  "싸게 와",
+  "빨리 와",
+  "전라도 말 ‘싸게 와’에서 ‘싸게’는 ‘빨리’라는 뜻이에요."
+ ],
+ [
+  "국에 넣는 무시",
+  "무",
+  "경상도와 전라도에서 채소 ‘무’를 ‘무시’라고도 불러요."
+ ],
+ [
+  "깨복쟁이 친구",
+  "어릴 때 친구",
+  "‘깨복쟁이’는 벌거숭이라는 뜻이고, ‘깨복쟁이 친구’는 어릴 적부터의 친구예요."
+ ],
+ [
+  "머라카노",
+  "뭐라고 하니",
+  "경상도 지방에서 상대의 말을 되물을 때 써요."
+ ]
+];
+
+const bestKey = "w1214_dialect_best";
+let best = Number(load(bestKey, "0")) || 0;
+let round = [], index = 0, score = 0, answered = false;
+$("best").textContent = best || "–";
+
+function begin() {
+  round = shuffle(questions).slice(0, 10);
+  index = 0;
+  score = 0;
+  $("score").textContent = score;
+  $("start").classList.add("hidden");
+  $("end").classList.add("hidden");
+  $("play").classList.remove("hidden");
+  sfx("start");
+  showQuestion();
+}
+
+function showQuestion() {
+  answered = false;
+  const item = round[index];
+  $("number").textContent = `${index + 1} / ${round.length}`;
+  $("question").textContent = item[0];
+  $("question").setAttribute("aria-label", `사투리 ${item[0]}의 뜻은 무엇일까요?`);
+  $("feedback").replaceChildren();
+  $("next").classList.add("hidden");
+  $("options").replaceChildren();
+
+  const distractors = shuffle(questions.filter(other => other !== item)).slice(0, 2);
+  let correctButton;
+  for (const option of shuffle([item, ...distractors])) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "opt";
+    button.textContent = option[1];
+    if (option === item) correctButton = button;
+    button.onclick = () => choose(button, correctButton, item);
+    $("options").append(button);
+  }
+  $("question").focus();
+}
+
+function choose(button, correctButton, item) {
+  if (answered) return;
+  answered = true;
+  for (const option of $("options").children) option.setAttribute("aria-disabled", "true");
+  const correct = button === correctButton;
+  correctButton.classList.add("ok");
+  if (correct) {
+    score++;
+    $("score").textContent = score;
+  } else button.classList.add("bad");
+
+  const message = document.createElement("p");
+  message.className = "msg";
+  message.textContent = `${correct ? "정답이에요!" : "괜찮아요."} 정답: ‘${item[1]}’ · ${item[2]}`;
+  $("feedback").append(message);
+  $("next").textContent = index + 1 === round.length ? "결과 보기" : "다음 문제";
+  $("next").classList.remove("hidden");
+  sfx(correct ? "ok" : "bad");
+}
+
+$("next").onclick = () => {
+  index++;
+  if (index < round.length) {
+    sfx("click");
+    showQuestion();
+    return;
+  }
+  if (score > best) {
+    best = score;
+    save(bestKey, best);
+    $("best").textContent = best;
+  }
+  $("play").classList.add("hidden");
+  $("end").classList.remove("hidden");
+  $("result").textContent = `${round.length}문제 중 ${score}개 맞혔어요.`;
+  $("result").focus();
+  sfx(score === round.length ? "win" : "fin");
+};
+$("go").onclick = begin;
+$("again").onclick = begin;
+</script>
+</body>
+</html>
