@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>전등 끄기 퍼즐</title>
+<link rel="stylesheet" href="../common.css">
+<script src="../common.js"></script>
+<style>
+.rules { text-align:left; padding-inline-start:1.5em; font-size:.8em }
+.audience, .back { font-size:.75em }
+.audience { margin:4px 0; color:var(--main); font-weight:700 }
+button { font-family:inherit }
+.tools button, .back a { min-height:44px }
+.back a { display:inline-flex; align-items:center }
+.progress { font-size:.75em }
+.levels { display:flex; gap:10px }
+.levels .primary { margin-top:8px }
+.board { display:grid; gap:8px; margin:12px auto; max-width:420px }
+.cell { aspect-ratio:1; border-radius:14px; border:3px solid #444; background:#3a3a3a; cursor:pointer; font-size:1.2em; padding:0; display:flex; align-items:center; justify-content:center; color:#888 }
+.cell.on { background:#ffd84d; border-color:#b8860b; color:#7a5a00; box-shadow:0 0 14px #ffd84d }
+.cell.hint { outline:5px solid #2258a4; outline-offset:2px }
+.row { display:flex; gap:10px }
+.row button { flex:1; font-size:.75em; padding:12px 6px; min-height:56px; border:3px solid var(--main); background:#fff; border-radius:14px; font-weight:700; cursor:pointer }
+.msg:not(.hidden) { display:block }
+:focus-visible { outline:3px solid #2258a4; outline-offset:2px }
+</style>
+</head>
+<body>
+<div class="wrap">
+<script>document.write(tools("전등 끄기 퍼즐"));</script>
+<p class="audience">50대 두뇌</p>
+<main>
+<section id="start" class="card">
+  <ol class="rules"><li>전등 칸을 누르면 그 칸과 위·아래·왼쪽·오른쪽 칸이 함께 켜지고 꺼져요.</li><li>노랗게 켜진 전등을 모두 꺼 보세요.</li><li>시간 제한은 없고, 막히면 힌트를 누르세요.</li></ol>
+  <p class="progress">완성 <span id="wins">0</span>번</p>
+  <div class="levels">
+    <button type="button" class="primary" id="easy">쉬움 3×3</button>
+    <button type="button" class="primary" id="normal">보통 4×4</button>
+  </div>
+</section>
+<section id="play" class="card hidden">
+  <p class="progress" id="status"></p>
+  <div id="board" class="board" role="grid" aria-label="전등 판"></div>
+  <div class="row">
+    <button type="button" id="hint">힌트</button>
+    <button type="button" id="reset">처음 모양</button>
+    <button type="button" id="newgame">새 문제</button>
+  </div>
+  <p id="msg" class="msg hidden" role="status"></p>
+  <button type="button" class="primary hidden" id="menu">난이도 고르기</button>
+</section>
+</main>
+<p class="back"><a href="../">게임방으로 돌아가기</a></p>
+</div>
+<script>
+initTools();
+
+const winsKey = "w1221_lights_wins";
+let wins = Number(load(winsKey, "0")) || 0;
+$("wins").textContent = wins;
+
+let N = 3, masks = [], board = 0, startBoard = 0, moves = 0, minMoves = 0, done = false, level = "easy";
+
+function buildMasks(n) {
+  const m = [];
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
+    let v = 1 << (r * n + c);
+    if (r > 0) v |= 1 << ((r - 1) * n + c);
+    if (r < n - 1) v |= 1 << ((r + 1) * n + c);
+    if (c > 0) v |= 1 << (r * n + c - 1);
+    if (c < n - 1) v |= 1 << (r * n + c + 1);
+    m.push(v);
+  }
+  return m;
+}
+const popcount = x => { let k = 0; while (x) { x &= x - 1; k++; } return k; };
+
+// 지금 판을 끄는 가장 적은 누름 조합(누름 칸 비트). 3×3은 512가지, 4×4는 65,536가지를 모두 따져요.
+function solve(b) {
+  const total = 1 << (N * N);
+  let bestSet = -1, bestCnt = 99;
+  // 누름 조합의 효과를 차례로 계산(그레이 코드로 한 칸씩 바꿔 가며)
+  let eff = 0, set = 0;
+  for (let i = 0; i < total; i++) {
+    if (i > 0) {
+      const g = i ^ (i >> 1), pg = (i - 1) ^ ((i - 1) >> 1);
+      const bit = 31 - Math.clz32(g ^ pg);
+      set ^= 1 << bit;
+      eff ^= masks[bit];
+    }
+    if (eff === b) {
+      const c = popcount(set);
+      if (c < bestCnt) { bestCnt = c; bestSet = set; }
+    }
+  }
+  return bestSet;
+}
+
+function newPuzzle() {
+  const range = level === "easy" ? [3, 4] : [5, 7];
+  for (let tries = 0; tries < 500; tries++) {
+    let b = 0;
+    const presses = shuffle([...Array(N * N).keys()]).slice(0, range[1]);
+    for (const p of presses) b ^= masks[p];
+    if (!b) continue;
+    const sol = solve(b);
+    const k = popcount(sol);
+    if (k >= range[0] && k <= range[1]) { startBoard = b; minMoves = k; break; }
+  }
+  restart();
+}
+
+function restart() {
+  board = startBoard;
+  moves = 0;
+  done = false;
+  $("msg").classList.add("hidden");
+  $("menu").classList.add("hidden");
+  draw();
+}
+
+function draw(hintCell = -1) {
+  const el = $("board");
+  el.style.gridTemplateColumns = `repeat(${N}, 1fr)`;
+  el.replaceChildren();
+  for (let i = 0; i < N * N; i++) {
+    const b = document.createElement("button");
+    b.type = "button";
+    const on = (board >> i) & 1;
+    b.className = "cell" + (on ? " on" : "") + (i === hintCell ? " hint" : "");
+    b.textContent = on ? "●" : "";
+    b.setAttribute("aria-label", `${Math.floor(i / N) + 1}줄 ${i % N + 1}번째 전등 ${on ? "켜짐" : "꺼짐"}`);
+    b.onclick = () => press(i);
+    el.append(b);
+  }
+  $("status").textContent = `누른 횟수 ${moves}번 · 가장 짧게 풀면 ${minMoves}번 · 켜진 전등 ${popcount(board)}개`;
+}
+
+function press(i) {
+  if (done) return;
+  board ^= masks[i];
+  moves++;
+  sfx("click");
+  $("msg").classList.add("hidden");
+  draw();
+  if (board === 0) {
+    done = true;
+    wins++;
+    save(winsKey, wins);
+    $("wins").textContent = wins;
+    const m = $("msg");
+    m.textContent = moves <= minMoves ? `모두 껐어요! ${moves}번 만에, 가장 짧은 방법이에요.` : `모두 껐어요! ${moves}번 눌렀어요. 가장 짧게는 ${minMoves}번이에요.`;
+    m.classList.remove("hidden");
+    $("menu").classList.remove("hidden");
+    sfx("win");
+  }
+}
+
+$("hint").onclick = () => {
+  if (done) return;
+  const sol = solve(board);
+  if (sol <= 0) return;
+  const cells = [];
+  for (let i = 0; i < N * N; i++) if ((sol >> i) & 1) cells.push(i);
+  draw(cells[0]);
+  const m = $("msg");
+  m.textContent = `파란 테두리 칸을 눌러 보세요. 지금부터 ${cells.length}번이면 끝나요.`;
+  m.classList.remove("hidden");
+  sfx("flip");
+};
+$("reset").onclick = () => { if (!done) { restart(); sfx("click"); } else restart(); };
+$("newgame").onclick = () => { newPuzzle(); sfx("start"); };
+$("menu").onclick = () => { $("play").classList.add("hidden"); $("start").classList.remove("hidden"); };
+
+function begin(lv) {
+  level = lv;
+  N = lv === "easy" ? 3 : 4;
+  masks = buildMasks(N);
+  $("start").classList.add("hidden");
+  $("play").classList.remove("hidden");
+  newPuzzle();
+  sfx("start");
+}
+$("easy").onclick = () => begin("easy");
+$("normal").onclick = () => begin("normal");
+</script>
+<script data-goatcounter="https://gilchi-game.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script></body>
+</html>

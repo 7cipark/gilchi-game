@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>그때 그 일, 뭐가 먼저?</title>
+<link rel="stylesheet" href="../common.css">
+<script src="../common.js"></script>
+<style>
+.rules { text-align:left; padding-inline-start:1.5em; font-size:.8em }
+.audience, .back { font-size:.75em }
+.audience { margin:4px 0; color:var(--main); font-weight:700 }
+button { font-family:inherit }
+.tools button, .back a { min-height:44px }
+.back a { display:inline-flex; align-items:center }
+.ask { margin:.3em 0; font-size:.9em; font-weight:700 }
+.opt { font-size:.9em; padding:14px 12px; overflow-wrap:anywhere }
+.opt .yr { display:block; font-size:.75em; margin-top:4px; color:#555; font-weight:400 }
+.vs { font-size:.7em; color:#888; margin:-2px 0 }
+.progress { font-size:.75em }
+.msg:not(.hidden) { display:block }
+:focus-visible { outline:3px solid #2258a4; outline-offset:2px }
+</style>
+</head>
+<body>
+<div class="wrap">
+<script>document.write(tools("그때 그 일, 뭐가 먼저?"));</script>
+<p class="audience">40대 추억</p>
+<main>
+<section id="start" class="card">
+  <ol class="rules"><li>그 시절 있었던 일 두 개가 나와요.</li><li>둘 중 먼저 일어난 일을 골라요.</li><li>시간 제한 없이 10문제를 풀어요.</li></ol>
+  <p>고르고 나면 두 일이 있었던 해를 알려 드려요.</p>
+  <p class="progress">최고 점수 <span id="best">–</span></p>
+  <button type="button" class="primary" id="go">시작하기</button>
+</section>
+<section id="play" class="card hidden" aria-labelledby="ask">
+  <p class="progress">문제 <span id="number"></span> · 정답 <span id="score">0</span>개</p>
+  <h2 id="ask" class="ask" tabindex="-1">둘 중 먼저 일어난 일은?</h2>
+  <div id="options"></div>
+  <div id="feedback" role="status"></div>
+  <button type="button" id="next" class="primary hidden">다음 문제</button>
+</section>
+<section id="end" class="card hidden">
+  <h2 class="big" id="result" tabindex="-1"></h2>
+  <button type="button" class="primary" id="again">다시 하기</button>
+</section>
+</main>
+<p class="back"><a href="../">게임방으로 돌아가기</a></p>
+</div>
+<script>
+initTools();
+
+// [일, 연도, 한 줄 이야기]
+const events = [
+ ["컬러 TV 방송 시작", 1980, "흑백 화면이 컬러로 바뀐 해예요."],
+ ["프로야구 출범", 1982, "여섯 구단으로 한국 프로야구가 시작됐어요."],
+ ["지하철 2호선 순환선 개통", 1984, "서울을 한 바퀴 도는 순환선이 완성됐어요."],
+ ["서울 아시안게임", 1986, "서울에서 처음 열린 아시안게임이에요."],
+ ["서울 올림픽", 1988, "‘손에 손 잡고’로 기억되는 여름 올림픽이에요."],
+ ["서태지와 아이들 데뷔", 1992, "가요계에 새바람을 일으킨 세 사람의 첫 무대가 있던 해예요."],
+ ["대전 엑스포", 1993, "꿈돌이가 마스코트였던 박람회예요."],
+ ["첫 대학수학능력시험", 1993, "학력고사 대신 수능이 처음 치러진 해예요."],
+ ["박찬호 메이저리그 첫 등판", 1994, "한국 선수 최초로 메이저리그 마운드에 섰어요."],
+ ["국민학교가 초등학교로 이름 변경", 1996, "학교 이름이 ‘초등학교’로 바뀐 해예요."],
+ ["박세리 US여자오픈 우승", 1998, "맨발 투혼으로 기억되는 우승이에요."],
+ ["인천국제공항 개항", 2001, "김포 대신 인천에서 국제선이 뜨기 시작했어요."],
+ ["한일 월드컵 4강", 2002, "온 나라가 붉은 옷을 입고 응원했어요."],
+ ["KTX 개통", 2004, "서울과 부산이 두 시간대로 가까워졌어요."],
+ ["청계천 복원", 2005, "도심에 다시 물길이 흐르기 시작했어요."],
+ ["김연아 밴쿠버 올림픽 금메달", 2010, "피겨스케이팅에서 한국 첫 올림픽 금메달이에요."],
+ ["도로명주소 전면 사용", 2014, "‘○○동 ○번지’ 대신 ‘○○로’ 주소를 쓰기 시작했어요."]
+];
+const GAP = 3; // 해 차이가 3년 이상인 짝만 내요
+
+const bestKey = "w1221_first_best";
+let best = Number(load(bestKey, "0")) || 0;
+let round = [], index = 0, score = 0, answered = false;
+$("best").textContent = best || "–";
+
+function makeRound() {
+  const pairs = [];
+  for (let i = 0; i < events.length; i++)
+    for (let j = i + 1; j < events.length; j++)
+      if (Math.abs(events[i][1] - events[j][1]) >= GAP) pairs.push([events[i], events[j]]);
+  const out = [], used = new Map();
+  for (const p of shuffle(pairs)) {
+    if ((used.get(p[0]) || 0) >= 2 || (used.get(p[1]) || 0) >= 2) continue;
+    out.push(shuffle(p));
+    used.set(p[0], (used.get(p[0]) || 0) + 1);
+    used.set(p[1], (used.get(p[1]) || 0) + 1);
+    if (out.length === 10) break;
+  }
+  for (const p of shuffle(pairs)) {
+    if (out.length >= 10) break;
+    if (!out.some(q => q.includes(p[0]) && q.includes(p[1]))) out.push(shuffle(p));
+  }
+  return out;
+}
+
+function begin() {
+  round = makeRound();
+  index = 0;
+  score = 0;
+  $("score").textContent = score;
+  $("start").classList.add("hidden");
+  $("end").classList.add("hidden");
+  $("play").classList.remove("hidden");
+  sfx("start");
+  showQuestion();
+}
+
+function showQuestion() {
+  answered = false;
+  const pair = round[index];
+  $("number").textContent = `${index + 1} / ${round.length}`;
+  $("feedback").replaceChildren();
+  $("next").classList.add("hidden");
+  $("options").replaceChildren();
+  pair.forEach((ev, k) => {
+    if (k === 1) {
+      const v = document.createElement("p");
+      v.className = "vs";
+      v.textContent = "또는";
+      $("options").append(v);
+    }
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "opt";
+    b.textContent = ev[0];
+    b.onclick = () => choose(k);
+    $("options").append(b);
+  });
+  $("ask").focus();
+}
+
+function choose(k) {
+  if (answered) return;
+  answered = true;
+  const pair = round[index];
+  const firstIdx = pair[0][1] < pair[1][1] ? 0 : 1;
+  const buttons = [...$("options").querySelectorAll(".opt")];
+  buttons.forEach((b, i) => {
+    b.setAttribute("aria-disabled", "true");
+    const y = document.createElement("span");
+    y.className = "yr";
+    y.textContent = pair[i][1] + "년";
+    b.append(y);
+  });
+  const correct = k === firstIdx;
+  buttons[firstIdx].classList.add("ok");
+  if (correct) {
+    score++;
+    $("score").textContent = score;
+  } else buttons[k].classList.add("bad");
+  const first = pair[firstIdx];
+  const message = document.createElement("p");
+  message.className = "msg";
+  message.textContent = `${correct ? "정답이에요!" : "괜찮아요."} ‘${first[0]}’(${first[1]}년)가 먼저예요. ${first[2]}`;
+  $("feedback").append(message);
+  $("next").textContent = index + 1 === round.length ? "결과 보기" : "다음 문제";
+  $("next").classList.remove("hidden");
+  sfx(correct ? "ok" : "bad");
+}
+
+$("next").onclick = () => {
+  index++;
+  if (index < round.length) {
+    sfx("click");
+    showQuestion();
+    return;
+  }
+  if (score > best) {
+    best = score;
+    save(bestKey, best);
+    $("best").textContent = best;
+  }
+  $("play").classList.add("hidden");
+  $("end").classList.remove("hidden");
+  $("result").textContent = `${round.length}문제 중 ${score}개 맞혔어요.`;
+  $("result").focus();
+  sfx(score === round.length ? "win" : "fin");
+};
+$("go").onclick = begin;
+$("again").onclick = begin;
+</script>
+<script data-goatcounter="https://gilchi-game.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script></body>
+</html>

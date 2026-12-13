@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>그 시절 직업 이름 맞히기</title>
+<link rel="stylesheet" href="../common.css">
+<script src="../common.js"></script>
+<style>
+.rules { text-align:left; padding-inline-start:1.5em; font-size:.8em }
+.audience, .back { font-size:.75em }
+.audience { margin:4px 0; color:var(--main); font-weight:700 }
+button { font-family:inherit }
+.tools button, .back a { min-height:44px }
+.back a { display:inline-flex; align-items:center }
+.clue { margin:.4em 0; padding:.4em .5em; border-radius:12px; background:#fff3d6; font-size:.85em; font-weight:700; line-height:1.5; text-align:left; overflow-wrap:anywhere }
+.opt { font-size:.9em; padding:12px; overflow-wrap:anywhere }
+.progress { font-size:.75em }
+.msg:not(.hidden) { display:block }
+:focus-visible { outline:3px solid #2258a4; outline-offset:2px }
+</style>
+</head>
+<body>
+<div class="wrap">
+<script>document.write(tools("그 시절 직업 이름 맞히기"));</script>
+<p class="audience">60대 추억</p>
+<main>
+<section id="start" class="card">
+  <ol class="rules"><li>그 시절 동네에서 보던 일하는 사람 이야기를 읽어요.</li><li>보기 세 개 중 알맞은 이름을 골라요.</li><li>시간 제한 없이 10문제를 풀어요.</li></ol>
+  <p>그때 그 사람들, 함께 떠올려 봐요.</p>
+  <p class="progress">최고 점수 <span id="best">–</span></p>
+  <button type="button" class="primary" id="go">시작하기</button>
+</section>
+<section id="play" class="card hidden" aria-labelledby="question">
+  <p class="progress">문제 <span id="number"></span> · 정답 <span id="score">0</span>개</p>
+  <h2 id="question" class="clue" tabindex="-1"></h2>
+  <div id="options"></div>
+  <div id="feedback" role="status"></div>
+  <button type="button" id="next" class="primary hidden">다음 문제</button>
+</section>
+<section id="end" class="card hidden">
+  <h2 class="big" id="result" tabindex="-1"></h2>
+  <button type="button" class="primary" id="again">다시 하기</button>
+</section>
+</main>
+<p class="back"><a href="../">게임방으로 돌아가기</a></p>
+</div>
+<script>
+initTools();
+
+// [설명, 이름, 한 줄 이야기]
+const questions = [
+ ["버스 문 앞에 서서 요금을 받고, 손님이 다 타면 버스를 탕탕 치며 ‘오라이’ 하던 사람이에요.", "버스 안내양", "시내버스에서 요금을 받고 문을 여닫던 일이었어요."],
+ ["전화를 걸면 ‘몇 번 대 드릴까요?’ 하고 선을 손으로 꽂아 이어 주던 사람이에요.", "전화 교환원", "자동 교환기가 퍼지기 전에는 사람이 전화를 이어 주었어요."],
+ ["큰 가위를 철컥철컥 치며 다니다가 빈 병이나 고물을 받고 엿을 바꿔 주던 사람이에요.", "엿장수", "가위 소리만 들려도 아이들이 뛰어나갔어요."],
+ ["쌀이나 옥수수를 둥근 쇠통에 넣고 돌리다가 ‘뻥이요!’ 외치던 사람이에요.", "뻥튀기 장수", "큰 소리에 귀를 막고 기다리던 장면이 떠오르지요."],
+ ["물통 두 개를 지게에 매달고 집집마다 물을 길어다 주던 사람이에요.", "물장수", "수도가 집집마다 들어오기 전 동네에 물을 날라 주었어요."],
+ ["‘칼 갈아요, 가위 갈아요’ 외치며 골목을 돌던 사람이에요.", "칼갈이", "숫돌을 들고 다니며 무뎌진 칼과 가위를 갈아 주었어요."],
+ ["극장 앞에 거는 커다란 영화 간판을 붓으로 직접 그리던 사람이에요.", "극장 간판 화가", "배우 얼굴을 큰 판에 손으로 그려 걸었어요."],
+ ["소리 없는 옛 영화를 틀 때 옆에서 줄거리와 대사를 말로 들려주던 사람이에요.", "변사", "무성 영화 시절, 변사의 말솜씨가 극장의 인기를 좌우했어요."],
+ ["지게에 연탄을 잔뜩 지고 좁은 골목과 계단을 오르내리던 사람이에요.", "연탄 배달부", "겨울이 오기 전 집집마다 연탄을 들여놓았어요."],
+ ["아침마다 종을 땡그랑 흔들며 리어카로 두부를 팔러 다니던 사람이에요.", "두부 장수", "종소리가 나면 그릇을 들고 나가 두부를 샀어요."],
+ ["겨울밤 골목에서 ‘메밀묵 사려~’ 하고 길게 외치던 사람이에요.", "메밀묵 장수", "추운 밤에 들리던 외침이 지금도 귀에 남아 있지요."],
+ ["바늘·실·빗·분 같은 자잘한 물건을 보따리에 이고 마을을 돌며 팔던 사람이에요.", "방물장수", "마을 소식을 전해 주는 손님이기도 했어요."],
+ ["구멍 난 냄비나 솥을 쇠붙이로 때워 다시 쓸 수 있게 고쳐 주던 사람이에요.", "땜장이", "물건을 고쳐 오래 쓰던 시절의 고마운 일꾼이었어요."],
+ ["사무실에서 타자기로 문서를 빠르게 쳐 내던 사람이에요.", "타자수", "컴퓨터가 흔해지기 전 문서는 타자기로 만들었어요."],
+ ["극장 뒤쪽 작은 방에서 필름을 걸고 영화를 화면에 비추던 사람이에요.", "영사 기사", "필름이 끊기면 극장 안이 술렁였지요."],
+ ["나무 통을 어깨에 메고 ‘아이스케키~’ 외치며 여름 길을 다니던 사람이에요.", "아이스케키 장수", "더운 여름날 아이들이 가장 반기던 소리였어요."],
+ ["음악다방 유리 부스 안에서 손님이 쪽지로 보낸 신청곡을 틀어 주던 사람이에요.", "음악다방 디제이", "신청곡 쪽지와 사연이 오가던 시절이었어요."],
+ ["길가에 작은 통을 놓고 앉아 구두에 약을 바르고 반짝반짝 광을 내던 사람이에요.", "구두닦이", "출근길에 구두를 닦던 모습이 흔했어요."],
+ ["관공서 앞에서 글이 서툰 사람 대신 서류나 편지를 써 주던 사람이에요.", "대서인", "‘대서방’ 간판을 걸고 일하던 곳도 많았어요."]];
+
+const bestKey = "w1221_oldjobs_best";
+let best = Number(load(bestKey, "0")) || 0;
+let round = [], index = 0, score = 0, answered = false;
+$("best").textContent = best || "–";
+
+function begin() {
+  round = shuffle(questions).slice(0, 10);
+  index = 0;
+  score = 0;
+  $("score").textContent = score;
+  $("start").classList.add("hidden");
+  $("end").classList.add("hidden");
+  $("play").classList.remove("hidden");
+  sfx("start");
+  showQuestion();
+}
+
+function showQuestion() {
+  answered = false;
+  const item = round[index];
+  $("number").textContent = `${index + 1} / ${round.length}`;
+  $("question").textContent = item[0];
+  $("question").setAttribute("aria-label", `설명: ${item[0]} 무엇이라고 불렀을까요?`);
+  $("feedback").replaceChildren();
+  $("next").classList.add("hidden");
+  $("options").replaceChildren();
+  const distractors = shuffle(questions.filter(other => other !== item)).slice(0, 2);
+  let correctButton;
+  for (const option of shuffle([item, ...distractors])) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "opt";
+    button.textContent = option[1];
+    if (option === item) correctButton = button;
+    button.onclick = () => choose(button, correctButton, item);
+    $("options").append(button);
+  }
+  $("question").focus();
+}
+
+function choose(button, correctButton, item) {
+  if (answered) return;
+  answered = true;
+  for (const option of $("options").children) option.setAttribute("aria-disabled", "true");
+  const correct = button === correctButton;
+  correctButton.classList.add("ok");
+  if (correct) {
+    score++;
+    $("score").textContent = score;
+  } else button.classList.add("bad");
+  const message = document.createElement("p");
+  message.className = "msg";
+  message.textContent = `${correct ? "정답이에요!" : "괜찮아요."} 정답: ‘${item[1]}’ · ${item[2]}`;
+  $("feedback").append(message);
+  $("next").textContent = index + 1 === round.length ? "결과 보기" : "다음 문제";
+  $("next").classList.remove("hidden");
+  sfx(correct ? "ok" : "bad");
+}
+
+$("next").onclick = () => {
+  index++;
+  if (index < round.length) {
+    sfx("click");
+    showQuestion();
+    return;
+  }
+  if (score > best) {
+    best = score;
+    save(bestKey, best);
+    $("best").textContent = best;
+  }
+  $("play").classList.add("hidden");
+  $("end").classList.remove("hidden");
+  $("result").textContent = `${round.length}문제 중 ${score}개 맞혔어요.`;
+  $("result").focus();
+  sfx(score === round.length ? "win" : "fin");
+};
+$("go").onclick = begin;
+$("again").onclick = begin;
+</script>
+<script data-goatcounter="https://gilchi-game.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script></body>
+</html>
